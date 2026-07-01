@@ -1,0 +1,71 @@
+name: Build TableMate Windows True AutoSave Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-windows:
+    runs-on: windows-2022
+
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set app folder
+        shell: pwsh
+        run: |
+          $appDir = "$env:GITHUB_WORKSPACE\TableMate_Windows_App_True_AutoSave_Repo"
+
+          if (-not (Test-Path "$appDir\package.json")) {
+            throw "package.json was not found in TableMate_Windows_App_True_AutoSave_Repo"
+          }
+
+          echo "APP_DIR=$appDir" >> $env:GITHUB_ENV
+          Write-Host "Using app folder: $appDir"
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          cd "$env:APP_DIR"
+          npm install
+
+      - name: Build Windows app
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: |
+          cd "$env:APP_DIR"
+          npm run dist -- --publish never
+
+      - name: Show release files
+        shell: pwsh
+        run: |
+          Write-Host "Release folder:"
+          Get-ChildItem "$env:APP_DIR\release" -Recurse
+
+      - name: Collect release files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE\artifact-output"
+
+          Get-ChildItem -Path "$env:APP_DIR" -Recurse -Include *.exe,*.blockmap,*.yml |
+            Where-Object { $_.FullName -match "\\(release|dist)\\" } |
+            Copy-Item -Destination "$env:GITHUB_WORKSPACE\artifact-output" -Force
+
+          Write-Host "Collected files:"
+          Get-ChildItem "$env:GITHUB_WORKSPACE\artifact-output"
+
+      - name: Upload final release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: TableMate_Windows_True_AutoSave_Release
+          path: artifact-output/**
+          if-no-files-found: error
